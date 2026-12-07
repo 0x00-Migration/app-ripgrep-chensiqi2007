@@ -1,22 +1,199 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>My App</title>
-    <style>
-      :root { color-scheme: light dark }
-      body { margin: 0; padding: 32px; font: 15px/1.5 system-ui, sans-serif; color: #1f1d26; background: #f6f5fa }
-      h1 { margin: 0 0 8px; font-size: 22px }
-      @media (prefers-color-scheme: dark) {
-        body { color: #e8e6f0; background: #1f1d26 }
-      }
-    </style>
+    <title>ripgrep 全文搜索</title>
+    <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <h1>My App</h1>
-    <p data-i18n="intro"></p>
-    <p id="status"></p>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <h1 class="app-title">ripgrep</h1>
+          <span id="rg-version" class="version-badge" aria-label="ripgrep 版本">加载中...</span>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btn-history" class="btn btn-secondary" aria-label="查看搜索历史">
+            历史记录
+          </button>
+          <button type="button" id="btn-export-md" class="btn btn-secondary" disabled aria-label="导出搜索结果为 Markdown">
+            导出 MD
+          </button>
+          <button type="button" id="btn-export-json" class="btn btn-secondary" disabled aria-label="导出搜索结果为 JSON">
+            导出 JSON
+          </button>
+        </div>
+      </header>
+
+      <section class="search-panel" aria-label="搜索条件">
+        <form id="search-form" class="search-form">
+          <div class="row row-dir">
+            <label for="input-dir" class="field-label">搜索目录</label>
+            <div class="dir-input-group">
+              <input
+                id="input-dir"
+                name="dir"
+                type="text"
+                class="text-input"
+                placeholder="输入或选择要搜索的目录路径"
+                autocomplete="off"
+                aria-label="搜索目录路径"
+              />
+              <button type="button" id="btn-browse-dir" class="btn btn-secondary" aria-label="浏览并选择目录">
+                选择目录
+              </button>
+            </div>
+          </div>
+
+          <div class="row row-query">
+            <label for="input-query" class="field-label">搜索内容</label>
+            <div class="query-input-group">
+              <input
+                id="input-query"
+                name="query"
+                type="text"
+                class="text-input"
+                placeholder="输入关键字或正则表达式..."
+                autocomplete="off"
+                aria-label="搜索关键字或正则表达式"
+              />
+              <button type="submit" id="btn-search" class="btn btn-primary" aria-label="开始搜索">
+                搜索
+              </button>
+              <button type="button" id="btn-stop" class="btn btn-danger" hidden aria-label="停止搜索">
+                停止
+              </button>
+            </div>
+          </div>
+
+          <div class="row row-options">
+            <div class="toggle-group" role="group" aria-label="匹配选项">
+              <button
+                type="button"
+                id="btn-regex"
+                class="btn btn-toggle"
+                aria-pressed="false"
+                aria-label="切换正则表达式模式"
+              >
+                正则 (.*)
+              </button>
+              <button
+                type="button"
+                id="btn-case"
+                class="btn btn-toggle"
+                aria-pressed="false"
+                aria-label="切换区分大小写"
+              >
+                区分大小写 (Aa)
+              </button>
+              <button
+                type="button"
+                id="btn-hidden"
+                class="btn btn-toggle"
+                aria-pressed="false"
+                aria-label="切换是否搜索隐藏文件"
+              >
+                隐藏文件
+              </button>
+            </div>
+
+            <div class="filter-group">
+              <label for="select-type" class="inline-label">文件类型</label>
+              <select id="select-type" class="select-input" aria-label="按文件类型过滤">
+                <option value="">全部类型</option>
+              </select>
+
+              <label for="select-context" class="inline-label">上下文</label>
+              <select id="select-context" class="select-input" aria-label="上下文预览行数">
+                <option value="0">0 行</option>
+                <option value="2">2 行</option>
+                <option value="5">5 行</option>
+              </select>
+
+              <label for="input-glob" class="inline-label">Glob 过滤</label>
+              <input
+                id="input-glob"
+                type="text"
+                class="text-input glob-input"
+                placeholder="如 !*.min.js, *.ts"
+                aria-label="Glob 过滤规则"
+              />
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <div id="status-bar" class="status-bar" role="status" aria-live="polite">
+        <span id="status-text">请选择目录并输入关键字开始搜索。</span>
+        <span id="status-stats" class="status-stats"></span>
+      </div>
+
+      <div id="error-banner" class="error-banner" role="alert" hidden>
+        <span id="error-text"></span>
+        <button type="button" id="btn-dismiss-error" class="btn btn-small" aria-label="关闭错误提示">关闭</button>
+      </div>
+
+      <main class="workspace">
+        <section class="pane results-pane" aria-label="搜索结果列表">
+          <div class="pane-header">
+            <h2 class="pane-title">匹配结果</h2>
+            <span id="results-count" class="pane-meta">0 条</span>
+          </div>
+          <div id="results-empty" class="empty-state">
+            暂无搜索结果。支持关键字、正则、按文件类型过滤与区分大小写。
+          </div>
+          <ul id="results-list" class="results-list" aria-label="匹配的文件与行"></ul>
+        </section>
+
+        <section class="pane viewer-pane" aria-label="文件内容预览">
+          <div class="pane-header">
+            <h2 id="viewer-title" class="pane-title">文件预览</h2>
+            <span id="viewer-meta" class="pane-meta">点击左侧结果定位到对应行</span>
+          </div>
+          <div id="viewer-empty" class="empty-state">
+            点击任意一条搜索结果，即可在此查看完整文件并高亮定位到匹配行。
+          </div>
+          <div id="viewer-content" class="viewer-content" hidden tabindex="0" aria-label="文件内容代码区"></div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="dir-dialog" class="modal-dialog" aria-labelledby="dir-dialog-title">
+      <div class="dialog-header">
+        <h2 id="dir-dialog-title" class="dialog-title">选择搜索目录</h2>
+        <button type="button" id="btn-dir-close" class="btn btn-small" aria-label="关闭目录选择对话框">关闭</button>
+      </div>
+      <div class="dialog-body">
+        <div class="dir-quick-roots" id="dir-quick-roots" aria-label="常用目录"></div>
+        <div class="dir-nav">
+          <button type="button" id="btn-dir-up" class="btn btn-secondary" aria-label="返回上一级目录">上一级</button>
+          <span id="dir-current-path" class="dir-current-path" aria-label="当前浏览路径"></span>
+        </div>
+        <ul id="dir-list" class="dir-list" aria-label="子目录列表"></ul>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" id="btn-dir-cancel" class="btn btn-secondary" aria-label="取消选择">取消</button>
+        <button type="button" id="btn-dir-confirm" class="btn btn-primary" aria-label="确认选择当前目录">选择此目录</button>
+      </div>
+    </dialog>
+
+    <dialog id="history-dialog" class="modal-dialog" aria-labelledby="history-dialog-title">
+      <div class="dialog-header">
+        <h2 id="history-dialog-title" class="dialog-title">搜索历史</h2>
+        <button type="button" id="btn-history-close" class="btn btn-small" aria-label="关闭搜索历史对话框">关闭</button>
+      </div>
+      <div class="dialog-body">
+        <div id="history-empty" class="empty-state">暂无搜索历史记录。</div>
+        <ul id="history-list" class="history-list" aria-label="历史搜索记录列表"></ul>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" id="btn-history-clear" class="btn btn-danger" aria-label="清空搜索历史">清空历史</button>
+        <button type="button" id="btn-history-ok" class="btn btn-secondary" aria-label="关闭">关闭</button>
+      </div>
+    </dialog>
+
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

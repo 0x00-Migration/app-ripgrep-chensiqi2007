@@ -1,27 +1,103 @@
 {
   "$schema": "./acde.config.schema.json",
-  // A window app: a plain web page (index.html), with an optional backend in server.ts. System features come from
-  // acde:* modules (import { fs } from 'acde:fs'), granted by capabilities. For editor types write
-  // /// <reference types="@acde/api/app" /> (the app modules; shell modules are only for desktops and their own apps).
   "type": "app",
-  "id": "my-app",
-  "label": "My App",
-  // icon: a freedesktop icon name (application-x-executable, accessories-calculator …) or an .svg / .png in the project (like "icon.svg"),
-  // copied into the package at build time.
-  "icon": "application-x-executable",
+  "id": "ripgrep",
+  "label": "ripgrep",
+  "icon": "system-search",
   "entry": "index.html",
-  // capabilities: the system features the app uses. "fs": true gives the app's private folder and the folders the user
-  // picks for it; name public places in fs.roots, and declaring one is what gives the app access to it:
-  // "fs": { "roots": ["documents"] }
-  // (desktop, documents, downloads, music, pictures, videos).
   "capabilities": {},
-  // optional: capabilities the app can run without; they are not imported statically but taken with
-  // await import('acde:<name>'), which rejects where the platform lacks them.
   "optional": [],
-  // services: desktop services the app uses (import 'acde:<name>'); not the name of a system module.
   "services": [],
-  // requests: the private requests the app accepts (another app calls open('my-app', { kind: '<name>' }));
-  // schemes: the URL schemes whose links it opens (lower case, without the colon).
   "requests": [],
-  "schemes": []
+  "schemes": [],
+  "backend": {
+    "entry": "server.ts",
+    "files": [
+      "bin/rg"
+    ]
+  },
+  "actions": [
+    {
+      "name": "search_text",
+      "description": "在指定目录中按关键字或正则表达式搜索文件内容，支持按文件类型、区分大小写、Glob 过滤和上下文行数预览，返回匹配数量与文件列表。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dir": { "type": "string", "description": "要搜索的目录绝对路径（留空则使用当前已选目录）" },
+          "query": { "type": "string", "description": "搜索关键字或正则表达式" },
+          "regex": { "type": "boolean", "description": "是否启用正则表达式模式" },
+          "caseSensitive": { "type": "boolean", "description": "是否区分大小写" },
+          "fileType": { "type": "string", "description": "ripgrep 文件类型过滤（如 ts、py、rust、md）" },
+          "glob": { "type": "string", "description": "Glob 过滤规则（多个用逗号分隔，如 !*.min.js）" },
+          "contextLines": { "type": "integer", "description": "上下文预览行数（0-10）" },
+          "hidden": { "type": "boolean", "description": "是否包含隐藏文件" }
+        },
+        "required": ["query"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "matchCount": { "type": "integer" },
+          "fileCount": { "type": "integer" },
+          "files": { "type": "array" }
+        }
+      },
+      "annotations": { "destructive": false, "toolRisk": "readOnly" }
+    },
+    {
+      "name": "open_file_line",
+      "description": "在右侧代码预览区打开指定文件并滚动定位到目标行，返回文件总行数。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "文件绝对路径" },
+          "line": { "type": "integer", "description": "目标行号（从 1 开始）" }
+        },
+        "required": ["path", "line"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "line": { "type": "integer" },
+          "lineCount": { "type": "integer" }
+        }
+      },
+      "annotations": { "destructive": false, "toolRisk": "readOnly" }
+    },
+    {
+      "name": "list_file_types",
+      "description": "获取 ripgrep 支持的所有文件类型名称与扩展名列表。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "integer" },
+          "types": { "type": "array" }
+        }
+      },
+      "annotations": { "destructive": false, "toolRisk": "readOnly" }
+    },
+    {
+      "name": "list_directories",
+      "description": "浏览指定路径下的子目录列表，用于选择搜索目录。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "要浏览的目录路径（留空则浏览默认目录）" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "current": { "type": "string" },
+          "dirs": { "type": "array" }
+        }
+      },
+      "annotations": { "destructive": false, "toolRisk": "readOnly" }
+    }
+  ]
 }
